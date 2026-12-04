@@ -7,7 +7,7 @@ name = "phone_gen"
 dynamic = ["version"]
 description = "International phone number generation"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.10"
 license = { text = "MIT License" }
 authors = [{ name = "tolstislon", email = "tolstislon@gmail.com" }]
 keywords = ["testing", "test-data", "phone-number", "phone", "test-data-generator"]
@@ -17,22 +17,18 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Programming Language :: Python :: Implementation :: CPython",
     "Programming Language :: Python :: Implementation :: PyPy",
     "Topic :: Software Development :: Testing",
     "Topic :: Communications :: Telephony",
 ]
-dependencies = [
-    "string-gen==1.0.0; python_version < '3.10'",
-    "string-gen>=1.0.0; python_version >= '3.10'",
-]
+dependencies = ["string-gen>=1.1.0"]
 
 [project.urls]
 Homepage = "https://github.com/tolstislon/phone-gen"
@@ -43,12 +39,9 @@ phone-gen = "phone_gen.cli:main"
 [dependency-groups]
 dev = [
     "phonenumbers==9.0.45",
-    "pytest<9; python_version < '3.10'",
-    "pytest==9.1.1; python_version >= '3.10'",
-    "pytest-cov<7; python_version < '3.9'",
-    "pytest-cov>=7,<7.1; python_version == '3.9'",
-    "pytest-cov==7.1.0; python_version >= '3.10'",
-    "requests==2.34.2; python_version >= '3.11'",
+    "pytest==9.1.1",
+    "pytest-cov==7.1.0",
+    "requests==2.34.2",
     "ruff==0.15.20",
 ]
 
@@ -72,7 +65,7 @@ fail_under = 70
 
 [tool.ruff]
 line-length = 120
-target-version = "py38"
+target-version = "py310"
 exclude = [".git", ".pytest_cache", ".idea", ".github"]
 
 [tool.ruff.lint]

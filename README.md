@@ -14,7 +14,7 @@ International phone number generation
 
 Installation
 ----
-Add the library to your Python project with uv.
+Phone Gen supports Python 3.10 through 3.15. Add it to your project with uv.
 
 ```bash
 uv add phone-gen
