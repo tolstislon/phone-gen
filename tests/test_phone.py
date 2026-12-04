@@ -1,5 +1,4 @@
 import random
-from typing import Tuple
 
 import phonenumbers
 import pytest
@@ -37,7 +36,7 @@ def test_national(country: str, count: int):  # noqa: ARG001
     ),
 )
 def test_national_number_matches_general_pattern(
-    monkeypatch: pytest.MonkeyPatch, country: str, candidates: Tuple[str, str], expected: str
+    monkeypatch: pytest.MonkeyPatch, country: str, candidates: tuple[str, str], expected: str
 ):
     numbers = iter(candidates)
     monkeypatch.setattr(StringGen, "render", lambda _: next(numbers))

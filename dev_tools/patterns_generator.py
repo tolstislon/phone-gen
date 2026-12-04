@@ -3,10 +3,11 @@ import io
 import json
 import tarfile
 import tempfile
-from datetime import UTC, datetime
+from collections.abc import Generator
+from datetime import datetime, timezone
 from pathlib import Path
 from re import match, sub
-from typing import Final, Generator, Optional
+from typing import Final
 from xml.etree import ElementTree
 
 import requests
@@ -81,7 +82,7 @@ def parsing_version(tag: str) -> str:
     raise ValueError(f"Invalid tag: {version}")
 
 
-def main(patterns_tag: str) -> Optional[str]:
+def main(patterns_tag: str) -> str | None:
     if tag := get_latest() if patterns_tag == "latest" else patterns_tag:
         version = parsing_version(tag)
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -98,7 +99,7 @@ def main(patterns_tag: str) -> Optional[str]:
             patterns_path = root / "phone_gen" / "patterns.py"
             with patterns_path.open("wb") as _file:
                 temp = TEMPLATE.format(
-                    datetime=datetime.now(tz=UTC).strftime(DATETIME_FORMAT),
+                    datetime=datetime.now(tz=timezone.utc).strftime(DATETIME_FORMAT),
                     patterns=json.dumps({"info": f"libphonenumber {tag}", "data": data}, indent=4),
                     version=tag,
                 )
