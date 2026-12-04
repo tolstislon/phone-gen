@@ -1,113 +1,134 @@
+"""Generate phone-gen patterns from libphonenumber metadata."""
+
+from __future__ import annotations
+
 import argparse
-import io
 import json
+import re
 import tarfile
-import tempfile
-from collections.abc import Generator
-from datetime import datetime, timezone
+from contextlib import contextmanager, suppress
 from pathlib import Path
-from re import match, sub
-from typing import Final
+from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING, Final
+from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
 import requests
 
-root: Final[Path] = Path(__file__).absolute().parent.parent
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
-TEMPLATE: Final[str] = """# -*- coding: utf-8 -*-
-\"""
-Auto-generated file {datetime} UTC (v3).
-Resource: https://github.com/google/libphonenumber {version}.
-\"""
-
-
-PATTERNS = {patterns}
-
+ROOT_DIR: Final = Path(__file__).resolve().parents[1]
+PATTERNS_PATH: Final = Path("phone_gen", "patterns.py")
+SOURCE_URL: Final = "https://github.com/google/libphonenumber"
+HTTP_TIMEOUT: Final = 60
+PATTERN_KEYS: Final = (("fixedLine", "pattern"), ("mobile", "mobile"), ("generalDesc", "general"))
+TEMPLATE: Final = '''\
 """
-XML_FILE: Final[str] = "PhoneNumberMetadata.xml"
-ARCHIVE_PATH: Final[str] = "libphonenumber-{version}/resources/{file}"
-SOURCE_TAG: Final[str] = "https://github.com/google/libphonenumber/archive/{tag}.tar.gz"
-DATETIME_FORMAT: Final[str] = "%Y-%m-%d %H:%M:%S"
+Auto-generated file (v3).
+Resource: {source_url} {tag}.
+"""
+
+PATTERNS = {{
+    "info": {info},
+    "data": {{
+{territories}
+    }},
+}}
+'''
 
 
-def arg_parser() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        prog="pattern_generator",
-        add_help=True,
-        description="Pattern generator to phone-gen",
+def version_from_tag(tag: str) -> str:
+    if match := re.fullmatch(r"v([0-9]+\.[0-9]+\.[0-9]+)", tag):
+        return match[1]
+    raise ValueError(f"Invalid libphonenumber tag {tag!r}: expected vMAJOR.MINOR.PATCH")
+
+
+def get_latest_tag() -> str:
+    with requests.get(f"{SOURCE_URL}/releases/latest", timeout=HTTP_TIMEOUT) as response:
+        response.raise_for_status()
+        return urlsplit(response.url).path.rstrip("/").rsplit("/", 1)[-1]
+
+
+def download_metadata(tag: str) -> bytes:
+    version = version_from_tag(tag)
+    member_path = f"libphonenumber-{version}/resources/PhoneNumberMetadata.xml"
+    with requests.get(f"{SOURCE_URL}/archive/{tag}.tar.gz", stream=True, timeout=HTTP_TIMEOUT) as response:
+        response.raise_for_status()
+        response.raw.decode_content = True
+        with tarfile.open(fileobj=response.raw, mode="r|gz") as archive:
+            for member in archive:
+                if member.name == member_path and member.isfile():
+                    with archive.extractfile(member) as metadata:
+                        return metadata.read()
+    raise FileNotFoundError(f"{tag}: missing regular metadata file {member_path}")
+
+
+def parse_metadata(source: bytes) -> dict[str, dict[str, str]]:
+    data = {}
+    for territory in ElementTree.fromstring(source).iter("territory"):
+        region = territory.get("id", "")
+        if not region or region.isdigit():
+            continue
+
+        patterns = {"code": territory.get("countryCode", "")}
+        for category, key in PATTERN_KEYS:
+            pattern = territory.findtext(f"{category}/nationalNumberPattern", default="")
+            if normalized := "".join(pattern.split()):
+                patterns[key] = normalized
+
+        if not patterns["code"] or "pattern" not in patterns:
+            raise ValueError(f"{region}: missing countryCode or fixedLine nationalNumberPattern")
+        data[region] = patterns
+
+    if not data:
+        message = "The metadata contains no geographic territories"
+        raise ValueError(message)
+    return data
+
+
+def render_patterns(tag: str, data: dict[str, dict[str, str]]) -> str:
+    territories = []
+    for region, fields in data.items():
+        territories.append(f"        {json.dumps(region)}: {{")
+        territories.extend(f"            {json.dumps(key)}: {json.dumps(pattern)}," for key, pattern in fields.items())
+        territories.append("        },")
+    return TEMPLATE.format(
+        source_url=SOURCE_URL,
+        tag=tag,
+        info=json.dumps(f"libphonenumber {tag}"),
+        territories="\n".join(territories),
     )
-    parser.add_argument("-t", "--tag", dest="tag", help="libphonenumber tag", default="latest")
-    return parser.parse_args()
 
 
-class Parser:
-    def __init__(self, source: str):
-        self.root = ElementTree.fromstring(source)
-        self.line_tag = "fixedLine"
-        self.pattern_tag = "nationalNumberPattern"
-        self.mobile_tag = "mobile"
-
-    def render(self) -> Generator[tuple[str, dict[str, str]], None, None]:
-        for territory in self.root.iter("territory"):
-            attrs = territory.attrib
-            if (code := attrs.get("id", "1")).isdigit():
-                continue
-            value = {"code": attrs.get("countryCode", "")}
-            for fixed_line in territory.iter(self.line_tag):
-                for national_number_pattern in fixed_line.iter(self.pattern_tag):
-                    value["pattern"] = sub(r"\s", "", national_number_pattern.text)
-            for mobile_tag in territory.iter(self.mobile_tag):
-                for national_number_pattern in mobile_tag.iter(self.pattern_tag):
-                    value["mobile"] = sub(r"\s", "", national_number_pattern.text)
-            if general_pattern := territory.findtext(f"generalDesc/{self.pattern_tag}"):
-                value["general"] = sub(r"\s", "", general_pattern)
-
-            yield code, value
+def generate_source(tag: str) -> str:
+    return render_patterns(tag, parse_metadata(download_metadata(tag)))
 
 
-def get_latest() -> str:
-    response = requests.get("https://github.com/google/libphonenumber/releases/latest", timeout=60)
-    return response.url.split("/")[-1]
+@contextmanager
+def stage_patterns(output: Path, source: str) -> Iterator[Path]:
+    with TemporaryDirectory(dir=output.parent, prefix=".patterns-") as directory:
+        candidate = Path(directory) / output.name
+        candidate.write_text(source, encoding="utf-8", newline="\n")
+        yield candidate
 
 
-def parsing_xml(file: Path) -> dict[str, dict[str, str]]:
-    with file.open("rb") as _file:
-        parser = Parser(_file.read().decode())
-        return dict(parser.render())
+def publish_patterns(candidate: Path, output: Path) -> None:
+    with suppress(FileNotFoundError):
+        if candidate.read_bytes() == output.read_bytes():
+            return
+    candidate.replace(output)
 
 
-def parsing_version(tag: str) -> str:
-    if version := match(r".*(?P<major>\d{1,2})\.(?P<minor>\d{1,2})\.(?P<patch>\d{1,2}).*", tag):
-        return "{major}.{minor}.{patch}".format_map(version.groupdict())
-    raise ValueError(f"Invalid tag: {version}")
-
-
-def main(patterns_tag: str) -> str | None:
-    if tag := get_latest() if patterns_tag == "latest" else patterns_tag:
-        version = parsing_version(tag)
-        with tempfile.TemporaryDirectory() as tmpdir:
-            response = requests.get(SOURCE_TAG.format(tag=tag), stream=True, timeout=60)
-            if not response.ok:
-                raise ValueError(f"Invalid tag: {tag}")
-            with tarfile.open(fileobj=io.BytesIO(response.content)) as tar_file:
-                archive_path = ARCHIVE_PATH.format(version=version, file=XML_FILE)
-                tar_file.extract(archive_path, tmpdir)
-            xml_file = Path(tmpdir, archive_path)
-            if not xml_file.exists():
-                raise FileNotFoundError(xml_file.absolute())
-            data = parsing_xml(xml_file)
-            patterns_path = root / "phone_gen" / "patterns.py"
-            with patterns_path.open("wb") as _file:
-                temp = TEMPLATE.format(
-                    datetime=datetime.now(tz=timezone.utc).strftime(DATETIME_FORMAT),
-                    patterns=json.dumps({"info": f"libphonenumber {tag}", "data": data}, indent=4),
-                    version=tag,
-                )
-                _file.write(temp.encode())
-        return version
-    return None
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="pattern_generator", description="Generate phone-gen patterns")
+    parser.add_argument("-t", "--tag", help="libphonenumber tag or latest", default="latest")
+    args = parser.parse_args(argv)
+    tag = get_latest_tag() if args.tag == "latest" else args.tag
+    output = ROOT_DIR / PATTERNS_PATH
+    with stage_patterns(output, generate_source(tag)) as candidate:
+        publish_patterns(candidate, output)
 
 
 if __name__ == "__main__":
-    args = arg_parser()
-    main(patterns_tag=args.tag)
+    main()

@@ -43,6 +43,7 @@ dev = [
     "pytest-cov==7.1.0",
     "requests==2.34.2",
     "ruff==0.15.20",
+    "tomli>=2 ; python_full_version < '3.11'",
 ]
 
 [tool.setuptools]
@@ -52,6 +53,7 @@ packages = ["phone_gen"]
 version_file = "phone_gen/__version__.py"
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 testpaths = ["tests"]
 addopts = ["--cov=phone_gen", "-l"]
 markers = ["phonenumbers: Dependency on phonenumbers"]
