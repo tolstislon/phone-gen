@@ -1,4 +1,5 @@
 import random
+from typing import Tuple
 
 import phonenumbers
 import pytest
@@ -28,11 +29,27 @@ def test_national(country: str, count: int):  # noqa: ARG001
     assert phonenumbers.is_valid_number_for_region(num_obj, country)
 
 
-def test_austrian_national_number_excludes_4351(monkeypatch: pytest.MonkeyPatch):
-    numbers = iter(("4351674", "4352674"))
+@pytest.mark.parametrize(
+    ("country", "candidates", "expected"),
+    (
+        ("AT", ("4351674", "4352674"), "+434352674"),
+        ("DE", ("4940123456", "4912345678"), "+494912345678"),
+    ),
+)
+def test_national_number_matches_general_pattern(
+    monkeypatch: pytest.MonkeyPatch, country: str, candidates: Tuple[str, str], expected: str
+):
+    numbers = iter(candidates)
     monkeypatch.setattr(StringGen, "render", lambda _: next(numbers))
 
-    assert PhoneNumber("AT").get_national() == "+434352674"
+    assert PhoneNumber(country).get_national() == expected
+
+
+def test_mobile_number_requires_matching_general_pattern(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setitem(PATTERNS["data"]["AT"], "mobile", "4351674")
+
+    with pytest.raises(RuntimeError, match="matching the general pattern"):
+        PhoneNumber("AT").get_mobile()
 
 
 @pytest.mark.phonenumbers
