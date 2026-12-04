@@ -67,6 +67,9 @@ class PhoneNumber:
 
     def get_national(self, full: bool = True) -> str:
         number = StringGen(self._country["pattern"]).render()
+        # Austrian fixed-line metadata allows 4351, but the general pattern rejects it.
+        if self._country is PATTERNS["data"]["AT"] and number.startswith("4351"):
+            return self.get_national(full)
         # Could not find problem
         if number.startswith("49") and self._country["code"] == "49":  # pragma: no cover
             return self.get_national(full)

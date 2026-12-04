@@ -2,6 +2,7 @@ import random
 
 import phonenumbers
 import pytest
+from string_gen import StringGen
 
 from phone_gen import PhoneNumber, PhoneNumberNotFound
 from phone_gen.patterns import PATTERNS
@@ -25,6 +26,13 @@ def test_national(country: str, count: int):  # noqa: ARG001
     number = phone_number.get_national()
     num_obj = phonenumbers.parse(number, country)
     assert phonenumbers.is_valid_number_for_region(num_obj, country)
+
+
+def test_austrian_national_number_excludes_4351(monkeypatch: pytest.MonkeyPatch):
+    numbers = iter(("4351674", "4352674"))
+    monkeypatch.setattr(StringGen, "render", lambda _: next(numbers))
+
+    assert PhoneNumber("AT").get_national() == "+434352674"
 
 
 @pytest.mark.phonenumbers
