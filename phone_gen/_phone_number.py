@@ -1,6 +1,6 @@
 import random
+import re
 from dataclasses import dataclass, field
-from re import sub
 from typing import Dict, Optional
 
 from string_gen import StringGen
@@ -11,6 +11,7 @@ from .iso3 import ISO3
 from .patterns import PATTERNS
 
 ALTERNATIVE_FILE: dict = {}
+MAX_GENERATION_ATTEMPTS = 100
 
 
 def clean_alt_patters() -> None:
@@ -35,7 +36,7 @@ class PhoneNumber:
         return f"<{type(self).__name__}({self.info()})>"
 
     def __post_init__(self) -> None:
-        self.code = sub(r"\W", "", self.code).upper()
+        self.code = re.sub(r"\W", "", self.code).upper()
         if (country := self._find(self.code)) is None:
             raise PhoneNumberNotFound(f'Not found country "{self.code}"')
         self._country = country
@@ -62,15 +63,18 @@ class PhoneNumber:
         return self.get_national(full) if random.randint(0, 1) else self.get_mobile(full)
 
     def get_mobile(self, full: bool = True) -> str:
-        number = StringGen(self._country.get("mobile", self._country["pattern"])).render()
-        return f"+{self._country['code']}{number}" if full else number
+        return self._generate(self._country.get("mobile", self._country["pattern"]), full)
 
     def get_national(self, full: bool = True) -> str:
-        number = StringGen(self._country["pattern"]).render()
-        # Austrian fixed-line metadata allows 4351, but the general pattern rejects it.
-        if self._country is PATTERNS["data"]["AT"] and number.startswith("4351"):
-            return self.get_national(full)
-        # Could not find problem
-        if number.startswith("49") and self._country["code"] == "49":  # pragma: no cover
-            return self.get_national(full)
-        return f"+{self._country['code']}{number}" if full else number
+        return self._generate(self._country["pattern"], full)
+
+    def _generate(self, pattern: str, full: bool) -> str:
+        generator = StringGen(pattern)
+        general_pattern = self._country.get("general")
+        for _ in range(MAX_GENERATION_ATTEMPTS):
+            number = generator.render()
+            if not general_pattern or re.fullmatch(general_pattern, number):
+                return f"+{self._country['code']}{number}" if full else number
+
+        message = f'Could not generate a phone number matching the general pattern for "{self.code}"'
+        raise RuntimeError(message)

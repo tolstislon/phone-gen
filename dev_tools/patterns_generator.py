@@ -58,6 +58,8 @@ class Parser:
             for mobile_tag in territory.iter(self.mobile_tag):
                 for national_number_pattern in mobile_tag.iter(self.pattern_tag):
                     value["mobile"] = sub(r"\s", "", national_number_pattern.text)
+            if general_pattern := territory.findtext(f"generalDesc/{self.pattern_tag}"):
+                value["general"] = sub(r"\s", "", general_pattern)
 
             yield code, value
 
