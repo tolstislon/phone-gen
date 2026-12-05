@@ -1,4 +1,5 @@
 import random
+from concurrent.futures import ThreadPoolExecutor
 
 import phonenumbers
 import pytest
@@ -6,6 +7,27 @@ from string_gen import StringGen
 
 from phone_gen import PhoneNumber, PhoneNumberNotFound
 from phone_gen.patterns import PATTERNS
+
+
+def test_generators_reused_only_within_thread(monkeypatch: pytest.MonkeyPatch):
+    seen = []
+    render = StringGen.render
+
+    def track(generator: StringGen) -> str:
+        seen.append(generator)
+        return render(generator)
+
+    monkeypatch.setattr(StringGen, "render", track)
+    phone = PhoneNumber("GB")
+    phone.get_mobile()
+    mobile = seen[-1]
+    phone.get_national()
+    assert seen[-1] is not mobile
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(phone.get_mobile).result()
+        assert seen[-1] is not mobile
+    phone.get_mobile()
+    assert seen[-1] is mobile
 
 
 @pytest.mark.phonenumbers
