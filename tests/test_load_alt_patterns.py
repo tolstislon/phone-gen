@@ -8,6 +8,36 @@ from phone_gen import PhoneNumber, clean_alt_patters, load_alt_patters
 from phone_gen.patterns import PATTERNS
 
 
+def test_loaded_patterns_are_isolated_from_caller():
+    patterns = {"DE": {"code": "49", "pattern": "123"}}
+    try:
+        load_alt_patters(patters=patterns)
+        original = PhoneNumber("DE")
+        patterns["DE"].clear()
+        assert original.get_national() == "+49123"
+        assert PhoneNumber("DE").get_mobile() == "+49123"
+
+        load_alt_patters({"DE": {"code": "49", "pattern": "456"}})
+        assert PhoneNumber("DE").get_national() == "+49456"
+        clean_alt_patters()
+        assert original.get_national() == "+49123"
+    finally:
+        clean_alt_patters()
+
+
+@pytest.mark.parametrize("missing", ("code", "pattern"))
+def test_invalid_replacement_preserves_active_patterns(missing: str):
+    invalid = {"code": "33", "pattern": "789"}
+    del invalid[missing]
+    try:
+        load_alt_patters({"DE": {"code": "49", "pattern": "123"}})
+        with pytest.raises(ValueError, match=rf"FR.*{missing}"):
+            load_alt_patters({"DE": {"code": "49", "pattern": "456"}, "FR": invalid})
+        assert PhoneNumber("DE").get_national() == "+49123"
+    finally:
+        clean_alt_patters()
+
+
 @pytest.fixture(params=random.sample(tuple(PATTERNS["data"].keys()), 20))
 def load_fixture(request: pytest.FixtureRequest) -> Iterator[str]:
     load_alt_patters({request.param: {"code": "0", "pattern": "[2]{7}", "mobile": "[1]{9}"}})
