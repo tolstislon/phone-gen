@@ -7,53 +7,59 @@
 
 [![Tests status](https://github.com/tolstislon/phone-gen/workflows/tests/badge.svg)](https://github.com/tolstislon/phone-gen/actions/workflows/python-package.yml)
 
-International phone number generation
+Phone Gen generates random international phone numbers for test data. Use it from Python or generate a number directly from the command line.
 
-**This module was created exclusively for generating test data**
+## Installation
 
+Phone Gen requires Python 3.10 or later. Choose the command for your environment.
 
-Installation
-----
-Phone Gen supports Python 3.10 through 3.15. Add it to your project with uv.
+With pip, install the package in your active Python environment.
+
+```bash
+pip install phone-gen
+```
+
+With uv, add the package to your project.
 
 ```bash
 uv add phone-gen
 ```
 
-Example
-----
+## Python usage
+
+Pass a two-letter ISO country code, a three-letter ISO country code, or a country name in English to `PhoneNumber`. Generated numbers include the international calling code by default.
 
 ```python
 from phone_gen import PhoneNumber
 
-phone_number = PhoneNumber("GB")  # ISO 3166-2
-# or
-phone_number = PhoneNumber("GBR")  # ISO 3166-3
-# or
-phone_number = PhoneNumber("Great Britain")  # Country name
+germany = PhoneNumber("DE")
+france = PhoneNumber("FRA")
+japan = PhoneNumber("Japan")
 
-# Get a phone number
-number = phone_number.get_number()
-print(number)  # +442908124840
-
-# Get a country code
-country_code = phone_number.get_code()
-print(country_code)  # 44
-
-# Get a phone number without a country code
-number = phone_number.get_number(full=False)
-print(number)  # 183782623
-
-# Get a mobile phone number
-number = phone_number.get_mobile()
-print(number)  # +447911899521
-
-# Get a national phone number
-number = phone_number.get_national()
-print(number)  # +442408055065
+print(germany.get_number())    # German number starting with +49
+print(france.get_national())   # French fixed-line number starting with +33
+print(japan.get_mobile())      # Japanese mobile number starting with +81
+print(japan.get_code())        # "81" as a string
 ```
 
-##### pytest fixture
+To omit the calling code, use `germany.get_number(full=False)`. The same option works with `get_mobile()` and `get_national()`.
+
+## Using the CLI
+
+Run `phone-gen [options] <country>` to generate a number for any supported country. For `<country>`, use a two-letter or three-letter ISO country code, or a country name in English.
+
+```bash
+phone-gen DE                       # German number with +49
+phone-gen --mobile "Great Britain" # UK mobile number with +44
+phone-gen --national FRA           # French fixed-line number with +33
+phone-gen --mobile --not-full JP   # Japanese mobile number without +81
+```
+
+In a uv project, run `uv run phone-gen DE`. Run `phone-gen --help` to see all options and their short forms.
+
+## Using Phone Gen with pytest
+
+This fixture generates a fresh German mobile number for each test that requests it.
 
 ```python
 import pytest
@@ -61,84 +67,25 @@ from phone_gen import PhoneNumber
 
 
 @pytest.fixture
-def phone_number():
-    def wrap(code):
-        return PhoneNumber(code).get_number()
-
-    yield wrap
+def mobile_number():
+    return PhoneNumber("DE").get_mobile()
 
 
-def test_one(phone_number):
-    number = phone_number("DE")
-    ...
+def test_german_calling_code(mobile_number):
+    assert mobile_number.startswith("+49")
 ```
 
-Using the CLI
-----
-
-```bash
-usage: phone-gen [-h] [-v] [-n] country [country ...]
-
-International phone number generation
-
-positional arguments:
-  country         Country code or country name. Example: "GB" or "GBR" or "Great Britain"
-
-optional arguments:
-  -h, --help      show this help message and exit
-  -v, --version   show program's version number and exit
-  -f, --not-full  Get a phone number without a country code
-  -m, --mobile    Get mobile phone number
-  -n, --national  Get national phone number
-```
-
-Example
-
-```bash
-# Get a phone number
-
-$ phone-gen DE
-+49791774007056
-
-$ phone-gen DEU
-+499968635
-
-$ phone-gen Germany
-+49960335800
-
-
-# Get a phone number without a country code
-$ phone-gen -f DE
-66999511
-
-$ phone-gen -f Germany
-877595
-
-# Get mobile phone number
-$ phone-gen -m DE
-+491601376066
-
-# Get national phone number
-$ phone-gen -n DE
-+4940381
-```
-
-Resources
-----
+## Resources
 
 * [Google's libphonenumber](https://github.com/google/libphonenumber)
 
-Changelog
-----
+## Changelog
 
 * [Releases](https://github.com/tolstislon/phone-gen/releases)
 
-Contributing
-----
+## Contributing
 
-#### Contributions are very welcome.
-
-You might want to:
+Contributions are welcome. You can help in several ways.
 
 * Fix spelling errors
 * Improve documentation
@@ -146,7 +93,7 @@ You might want to:
 * Add new features
 * Fix bugs
 
-#### Getting started
+### Development setup
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run the following commands to set up Python 3.12 for development.
 
